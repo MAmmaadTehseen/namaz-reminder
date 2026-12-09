@@ -21,7 +21,7 @@ import { runTick } from "../src/core/pipeline";
 import { readCanvas, postMessage } from "../src/core/slack";
 import { parseCanvas } from "../src/core/canvas";
 import { resolveForDay } from "../src/core/schedule";
-import { pickExtra } from "../src/core/extras";
+import { generalSlot, pickExtra } from "../src/core/extras";
 import { formatReminder } from "../src/core/message";
 import { getLocalParts, zonedDate } from "../src/core/time";
 import { isHoliday, isWeekend } from "../src/core/calendar";
@@ -132,14 +132,23 @@ async function sendWholeDay(): Promise<void> {
   const header = `🧪 *Local preview for ${local.dateKey}* — ${schedule.prayers.filter((p) => p.enabled).length} prayer(s), Extra: ${schedule.extra}`;
   if (!config.dryRun) await postMessage(config.slackToken, target!, header);
 
-  for (const [i, p] of schedule.prayers.filter((x) => x.enabled).entries()) {
+  const enabled = schedule.prayers.filter((x) => x.enabled);
+  for (const [i, p] of enabled.entries()) {
     const slot = resolveForDay(p, local.dateKey, local.weekday);
     if (!slot) {
       console.log(`\n--- ${p.key}: skipped today (skip=) ---`);
       continue;
     }
     const changed = slot.time !== p.time ? ` (override; normally ${p.time})` : "";
-    const extra = pickExtra(schedule.extra, local.dateKey, i);
+    const extra = pickExtra(schedule.extra, {
+      dateKey: local.dateKey,
+      prayer: p.key,
+      slot: generalSlot(
+        enabled.map((x) => x.key),
+        i,
+      ),
+      weekendDays: schedule.weekendDays,
+    });
     const text = formatReminder(slot, config.footer, extra);
     console.log(`\n--- ${slot.key} @ ${slot.time}${changed} ---\n${text}`);
     if (!config.dryRun) await postMessage(config.slackToken, target!, text);

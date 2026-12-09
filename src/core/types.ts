@@ -42,7 +42,7 @@ export interface ParsedSchedule {
   weekendDays: Weekday[];
   /** Dates to skip, "YYYY-MM-DD" (from `Holidays:`). */
   holidays: string[];
-  /** Random verse/hadith appended to each reminder (from the Canvas `Extra:` line). Default "off". */
+  /** Curated verse/hadith appended to each reminder (from the Canvas `Extra:` line). Default "off". */
   extra: ExtraKind;
   /** All recognised prayer lines (enabled + disabled). */
   prayers: PrayerSlot[];
@@ -61,6 +61,8 @@ export interface Extra {
   arabic?: string;
   urdu: string;
   ref: string;
+  /** Namaz / iman guidance: the only entries quoted under the Zohr reminder. */
+  zohr?: boolean;
 }
 
 /** Persisted "last valid time we saw for each prayer", used as a fallback on parse failure. */

@@ -16,7 +16,7 @@
  *   asr = 17:00 | off=5        (per-prayer lead-time override)
  *   asr = 17:00 | wed=16:45    (different time on Wednesdays)
  *   asr = 17:00 | 2026-12-25=16:30   (one-off time on a date; beats weekday + skip=)
- *   Extra: verse | hadith | both | off   (random verse/hadith under each reminder)
+ *   Extra: verse | hadith | both | off   (curated verse/hadith under each reminder)
  *   # isha = 21:15             (leading # disables the line)
  *
  * A prayer time that is not strict 24h HH:MM is a HARD error (never guess a prayer time):
