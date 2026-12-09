@@ -14,7 +14,7 @@ import { parseCanvas } from "./canvas";
 import { isWeekend, isHoliday } from "./calendar";
 import { isDue } from "./window";
 import { resolveForDay } from "./schedule";
-import { pickExtra } from "./extras";
+import { generalSlot, pickExtra, type ExtraAt } from "./extras";
 import { formatReminder } from "./message";
 import {
   readMarker,
@@ -30,8 +30,8 @@ export interface TickDeps {
   readCanvas: (config: Config) => Promise<{ raw: string; editTimestamp: number | null }>;
   postMessage: (token: string, channel: string, text: string) => Promise<void>;
   alertOwner: (config: Config, text: string) => Promise<void>;
-  /** Verse/hadith for the Canvas `Extra:` setting, for a date + the prayer's slot in the day. */
-  getExtra: (kind: ExtraKind, dateKey: string, slot: number) => Extra | null;
+  /** Verse/hadith for the Canvas `Extra:` setting, for a date + prayer (Zohr has its own namaz/iman list). */
+  getExtra: (kind: ExtraKind, at: ExtraAt) => Extra | null;
 }
 
 const defaultDeps: TickDeps = {
@@ -108,7 +108,8 @@ export async function runTick(
 
   // 5. Per-prayer window + dedupe.
   const marker: Marker = await readMarker(config.stateDir, local.dateKey);
-  for (const [slot, base] of enabledPrayers.entries()) {
+  const enabledKeys = enabledPrayers.map((p) => p.key);
+  for (const [index, base] of enabledPrayers.entries()) {
     // Today's effective slot: date override > skip= > weekday override > base time.
     const prayer = resolveForDay(base, local.dateKey, local.weekday);
     if (!prayer) {
@@ -133,7 +134,15 @@ export async function runTick(
       continue;
     }
 
-    const extra = schedule.extra === "off" ? null : safeExtra(d, schedule.extra, local.dateKey, slot);
+    const extra =
+      schedule.extra === "off"
+        ? null
+        : safeExtra(d, schedule.extra, {
+            dateKey: local.dateKey,
+            prayer: base.key,
+            slot: generalSlot(enabledKeys, index),
+            weekendDays: schedule.weekendDays,
+          });
     const text = formatReminder(prayer, config.footer, extra);
     result.previews.push(text);
 
@@ -153,9 +162,9 @@ export async function runTick(
 }
 
 /** Belt-and-braces: an injected getExtra that throws must still never block a reminder. */
-function safeExtra(d: TickDeps, kind: ExtraKind, dateKey: string, slot: number): Extra | null {
+function safeExtra(d: TickDeps, kind: ExtraKind, at: ExtraAt): Extra | null {
   try {
-    return d.getExtra(kind, dateKey, slot);
+    return d.getExtra(kind, at);
   } catch {
     return null;
   }

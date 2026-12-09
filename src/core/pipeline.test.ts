@@ -202,19 +202,21 @@ describe("runTick", () => {
 
   it("appends the verse/hadith when Extra is on, only for prayers actually posted", async () => {
     const r = recorder(canvas(["Extra: verse", "zuhr = 14:05", "asr = 17:00"]));
-    const calls: Array<[string, string, number]> = [];
+    const calls: Array<[string, string, string, number]> = [];
     await runTick(makeConfig(), WED_1400Z, {
       ...r.deps,
-      getExtra: (kind, dateKey, slot) => (calls.push([kind, dateKey, slot]), { arabic: "ع", urdu: "اردو", ref: "Qur'an 94:5" }),
+      getExtra: (kind, at) => (
+        calls.push([kind, at.dateKey, at.prayer, at.slot]), { arabic: "ع", urdu: "اردو", ref: "Qur'an 94:5" }
+      ),
     });
-    expect(calls).toEqual([["verse", "2026-07-01", 0]]); // asr not due -> not picked
+    expect(calls).toEqual([["verse", "2026-07-01", "zuhr", 0]]); // asr not due -> not picked
     expect(r.posts[0]!.text).toContain("> ع\n> اردو\n> — _Qur'an 94:5_");
   });
 
   it("uses the real curated list by default (Urdu text under the reminder)", async () => {
     const r = recorder(canvas(["Extra: hadith", "zuhr = 14:05"]));
     await runTick(makeConfig(), WED_1400Z, r.deps);
-    expect(r.posts[0]!.text).toMatch(/\n> [\u0600-\u06FF].*\n> — _Sahih /);
+    expect(r.posts[0]!.text).toMatch(/\n> [\u0600-\u06FF].*\n> — _(Sahih|Sunan|Jami) /);
   });
 
   it("still posts the reminder if getExtra throws", async () => {

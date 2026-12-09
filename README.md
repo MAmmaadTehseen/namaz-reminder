@@ -60,18 +60,25 @@ maghrib = 19:45 | msg=Maghrib at {time} — rooftop today
 | `... \| skip=Fri` | **Don't remind this prayer** on those weekday(s), comma-separated (e.g. `skip=Fri,Sun`). Great for Zuhr on Jummah. |
 | `... \| wed=16:45` | **Different time on a weekday** (3-letter or full name, e.g. `wednesday=16:45`). Other days use the base time. Add several: `wed=16:45 \| thu=16:50`. |
 | `... \| 2026-12-25=16:30` | **One-off time on a date.** Beats a weekday override, and even beats `skip=` for that date. |
-| `Extra: verse` / `hadith` / `both` / `off` | Quote a **random Qur'an verse or hadith** under every reminder (default `off`). See below. |
+| `Extra: verse` / `hadith` / `both` / `off` | Quote a **curated Qur'an verse or hadith** under every reminder (default `off`). See below. |
 | `# zuhr = 14:05` | A leading `#` disables (comments out) the line. |
 
 **Which time applies today?** date override → `skip=` → weekday override → base time. The offset
 (`off=` / `default_offset`) applies to whichever time is in effect. A malformed override
 (`wed=4:45pm`) is ignored with a DM alert; the base time keeps working.
 
-**`Extra:` verse/hadith — daily-life guidance.** A curated list of Qur'an verses (**Arabic +
-Urdu**, Kanzul Iman — Ahmed Raza Khan) and hadith from Sahih al-Bukhari / Muslim (**Urdu only**, the
-Prophet's ﷺ words without the chain of narrators) on patience, anger, gratitude, honesty, parents,
-neighbours, speech, kindness and work. It rotates by date and prayer, so nothing repeats within a
-day, and `both` alternates verse/hadith. Nothing is fetched at reminder time.
+**`Extra:` verse/hadith — daily-life guidance.** A hand-picked list of ~570 short entries: Qur'an verses
+(**Arabic + Urdu**, Ahmed Ali's meaning-based translation) and hadith (**Urdu only**, the Prophet's ﷺ words without
+the chain of narrators) from Sahih al-Bukhari and Sahih Muslim, plus Abu Dawud, Tirmidhi, Nasa'i and Ibn
+Majah where al-Albani grades them sahih or hasan.
+
+- **Zohr** gets its own list (~250) on **namaz and iman**: prayer, dhikr, dua, tawbah, trust in Allah.
+- **The other prayers** draw from the general list (~320): patience, anger, gratitude, honesty, parents,
+  neighbours, speech, kindness, work.
+- Each list is walked in a **shuffled order that restarts every 1 January**: within a year nothing
+  repeats until the whole list has been shown. Nothing repeats within a day, weekends don't use up
+  entries, and `both` mixes verses and hadith. The order is fixed by the date, so a dry run shows
+  exactly what will post. Nothing is fetched at reminder time.
 
 ```
 @here Asr at 05:00 PM
@@ -80,7 +87,7 @@ day, and `both` alternates verse/hadith. Nothing is fetched at reminder time.
 > — Qur'an 94:5
 ```
 
-To change the list, edit the references in [`scripts/build-extras.ts`](scripts/build-extras.ts) and
+To change the list, edit the references in [`scripts/extras-refs.ts`](scripts/extras-refs.ts) and
 run `npm run build:extras`. It fetches the text verbatim from [alquran.cloud](https://alquran.cloud/api)
 and the [fawazahmed0 hadith-api](https://github.com/fawazahmed0/hadith-api) and regenerates
 [`src/core/extras-data.ts`](src/core/extras-data.ts) — review the diff before committing.

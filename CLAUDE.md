@@ -62,11 +62,14 @@ Supported fields: `Status:`, `default_offset =`, `Weekend:`, `Holidays:`, and pe
 `skip=Fri`, `wed=16:45` (weekday time), `2026-12-25=16:30` (date time). Precedence: date override
 > `skip=` > weekday override > base time. Directive `Extra: verse|hadith|both|off` (default off).
 
-`Extra:` content is a curated **daily-life guidance** list — verses in Arabic + Urdu (Kanzul Iman), hadith in Urdu
-only — short entries only (~110–120 chars) — in generated `src/core/extras-data.ts`. Never hand-edit it: change the refs in
-`scripts/build-extras.ts` and run `npm run build:extras` (fetches verbatim from alquran.cloud and the
-fawazahmed0 hadith CDN). `extras.ts` `pickExtra` rotates deterministically by date + prayer slot; no
-network at reminder time. Random live picks were tried and dropped: out of context they read badly.
+`Extra:` content is a curated **daily-life guidance** list — verses in Arabic + Urdu (Ahmed Ali, meaning-based — Kanzul Iman read too word-for-word), hadith in Urdu
+only, from Bukhari/Muslim plus the four Sunan where al-Albani grades them sahih/hasan — short entries only (verse
+≤140/135, hadith ≤145 chars) — in generated `src/core/extras-data.ts`. Never hand-edit it: change the refs in
+`scripts/extras-refs.ts` (a Zohr list for namaz/iman, a general list) and run `npm run build:extras` (fetches
+verbatim from alquran.cloud and the fawazahmed0 hadith CDN, re-checks grades, drops duplicates). `extras.ts`
+`pickExtra`: Zohr draws only `zohr` entries, other prayers only general ones; each lane walks a seeded shuffle
+that restarts every 1 January, counting working days (weekends don't use entries) — deterministic, no network
+at reminder time. Random live picks were tried and dropped: out of context they read badly.
 
 ## Scheduling — why there are two triggers
 

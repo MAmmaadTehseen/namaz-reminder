@@ -1,47 +1,41 @@
 /**
  * Builds src/core/extras-data.ts — the curated daily-life-guidance verses and hadith quoted under
  * reminders (Canvas `Extra:`). Text is fetched verbatim from free, keyless sources, never typed by hand:
- *   verses -> api.alquran.cloud  Arabic (quran-uthmani) + Urdu (ur.kanzuliman, Kanzul Iman — Ahmed Raza Khan)
- *   hadith -> fawazahmed0 hadith-api  Urdu only (urd-bukhari / urd-muslim), the Prophet's ﷺ words
+ *   verses -> api.alquran.cloud  Arabic (quran-uthmani) + Urdu (ur.ahmedali, Ahmed Ali — a plain, meaning-based
+ *             translation; Kanzul Iman read too word-for-word out of context)
+ *   hadith -> fawazahmed0 hadith-api  Urdu only (urd-<book> editions), the Prophet's ﷺ words
  *             extracted from the narration (the chain of narrators is dropped)
+ *
+ *   Sunan Abi Dawud / Tirmidhi / Nasa'i / Ibn Majah only where al-Albani grades the hadith sahih or hasan
  *
  * Only SHORT entries are kept (see MAX_*): a reminder should be glanceable, not a paragraph.
  * Candidates over the limit are skipped automatically, so it's fine to list generously.
  *
- * To add or remove an entry: edit the ref lists below, then `npm run build:extras` and review the diff.
+ * The references live in scripts/extras-refs.ts, split into a Zohr list (namaz / iman) and a general list.
+ * To add or remove an entry: edit that file, then `npm run build:extras` and review the diff.
  */
 import { promises as fs } from "node:fs";
+import { HADITH_GENERAL, HADITH_ZOHR, VERSES_GENERAL, VERSES_ZOHR } from "./extras-refs";
 
-/** Qur'an refs ("surah:ayah") — guidance for everyday conduct.
- * Reviewed out: 23:96 (2nd half is about disbelievers), 31:19 (ends "the donkey's voice"), 108:2 (Eid sacrifice). */
-const VERSES = [
-  "2:43", "2:45", "2:110", "2:152", "2:153", "2:195", "2:222", "2:263", "3:92", "3:134", "3:139",
-  "3:200", "4:86", "7:31", "7:56", "7:199", "8:46", "9:119", "11:115", "13:28", "14:7", "16:128",
-  "17:24", "17:36", "17:37", "17:53", "20:25", "20:26", "20:114", "22:77", "24:22",
-  "25:63", "28:24", "29:45", "29:69", "31:18", "33:41", "33:42", "33:70", "40:60",
-  "41:34", "42:43", "49:10", "51:56", "53:39", "55:60", "57:23", "61:2", "64:16", "73:8",
-  "87:14", "87:15", "93:11", "94:5", "94:7", "94:8",
-]
-
-/** Hadith on daily life. Bukhari: standard numbers. Muslim: the commonly cited (Arabic) number. */
-// Reviewed out: 10 & 6024 (Urdu text isn't the saying), 39 (translator commentary), 6136/6138 (dupes of 6018).
-const BUKHARI = [
-  13, 2072, 2989, 5373, 5376, 6012, 6013, 6015, 6018, 6021, 6026, 6035, 6114, 6116, 6117, 6125,
-  6407, 6412, 6416, 6446, 6464,
-];
-// Reviewed out: 55 (fragment).
-// Cited number -> this API's per-file number (its Muslim files are a running sequence; mapped once
-// via `arabicnumber` in editions/eng-muslim.min.json).
-const MUSLIM: Record<number, number> = {
-  2553: 6516, 2563: 6536, 2564: 6541, 2585: 6585, 2586: 6586, 2588: 6592, 2590: 6594,
-  2593: 6601, 2594: 6602, 2626: 6690, 2664: 6774, 2734: 6932, 2999: 7500,
-};
+const BOOKS = {
+  bukhari: "Sahih al-Bukhari",
+  muslim: "Sahih Muslim",
+  abudawud: "Sunan Abi Dawud",
+  tirmidhi: "Jami at-Tirmidhi",
+  nasai: "Sunan an-Nasa'i",
+  ibnmajah: "Sunan Ibn Majah",
+} as const;
+type Book = keyof typeof BOOKS;
+/** Sahih al-Bukhari and Sahih Muslim are taken whole; every other book must be graded sahih/hasan by al-Albani. */
+const GRADED: ReadonlySet<Book> = new Set(["abudawud", "tirmidhi", "nasai", "ibnmajah"]);
 
 /** Character limits (≈ one Slack line on desktop). */
-const MAX_VERSE_ARABIC = 110;
-const MAX_VERSE_URDU = 110;
-const MAX_HADITH_URDU = 120;
+const MAX_VERSE_ARABIC = 140;
+const MAX_VERSE_URDU = 135;
+const MAX_HADITH_URDU = 145;
 const QURAN = "https://api.alquran.cloud/v1/ayah";
+/** Urdu translation edition on alquran.cloud. */
+const URDU = "ur.ahmedali";
 const HADITH = "https://cdn.jsdelivr.net/gh/fawazahmed0/hadith-api@1/editions";
 // jsDelivr only serves files it already has cached (the repo exceeds its 150 MB package limit);
 // the same files are on GitHub directly.
@@ -51,6 +45,8 @@ interface Entry {
   arabic?: string;
   urdu: string;
   ref: string;
+  /** Namaz / iman guidance: the only kind quoted under Zohr. */
+  zohr?: true;
 }
 
 async function getJson<T>(url: string, maxAttempts = 4): Promise<T> {
@@ -68,7 +64,7 @@ async function getJson<T>(url: string, maxAttempts = 4): Promise<T> {
 
 const clean = (s: string): string =>
   s
-    .replace(/[\u200e\u200f]/g, "") // invisible direction marks
+    .replace(/[\u200c-\u200f\u202a-\u202e]/g, "") // invisible joiners and direction marks
     .replace(/\s+/g, " ")
     .replace(/\s+([،۔,.!؟?])/g, "$1") // "ہے ،" -> "ہے،"
     .replace(/\(\s+/g, "(")
@@ -83,7 +79,26 @@ export function extractSaying(urdu: string): string | null {
   const saying = rawSaying(clean(urdu));
   // Drop a leftover connector from the narration: "کہ غصہ نہ کر" / "کرتے تھے کہ تم میں ..." -> the words only.
   // ...and a narrator's afterword ("چنانچہ اس کے بعد میں ...") that follows the words.
-  return saying ? saying.replace(/^.{0,15}?کہ\s+/, "").replace(/\s*چنانچہ .*$/, "").trim() : null;
+  // ...and the translator's footnote markers ("۱؎") and leftover quote marks.
+  if (!saying) return null;
+  return saying
+    .replace(/^.{0,15}?کہ\s+/, "")
+    .replace(/\s*چنانچہ .*$/, "")
+    .replace(/\s*[۰-۹0-9]+\s*؎/g, "")
+    .replace(/’’|‘ ‘|''|‘‘|’|‘/g, "")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s:،-]+|[\s:،-]+$/g, "")
+    .trim();
+}
+
+/** Urdu translations can carry footnote and sajdah markers inline: "(۵۴)", "، ف۱۱۰)", "السجدة۔۵". */
+export function cleanVerseUrdu(urdu: string): string {
+  return clean(urdu)
+    .replace(/[\s،]*\(?\s*السجد\s?ة.*$/, "")
+    .replace(/[\s،]*ف\s*[۰-۹0-9]+\)?/g, "")
+    .replace(/\s*\([۰-۹0-9]+\)/g, "")
+    .replace(/[\s،,\-–]+$/, "")
+    .trim();
 }
 
 function rawSaying(t: string): string | null {
@@ -105,24 +120,28 @@ function rawSaying(t: string): string | null {
 async function buildVerses(): Promise<Entry[]> {
   // One small request per verse (both editions at once), a few in parallel — robust on slow links.
   type Ayah = { data: Array<{ text: string; edition: { identifier: string } }> };
-  const fetched = await mapLimit(VERSES, 6, (ref) =>
-    getJson<Ayah>(`${QURAN}/${ref}/editions/quran-uthmani,ur.kanzuliman`),
+  const refs = [...VERSES_ZOHR.map((r) => [r, true] as const), ...VERSES_GENERAL.map((r) => [r, false] as const)];
+  const fetched = await mapLimit(refs, 6, ([ref]) =>
+    getJson<Ayah>(`${QURAN}/${ref}/editions/quran-uthmani,${URDU}`),
   );
 
   const out: Entry[] = [];
-  VERSES.forEach((ref, i) => {
+  refs.forEach(([ref, zohr], i) => {
     const data = fetched[i]!.data;
     const arabicRaw = data.find((d) => d.edition.identifier === "quran-uthmani")?.text;
-    const urduRaw = data.find((d) => d.edition.identifier === "ur.kanzuliman")?.text;
+    const urduRaw = data.find((d) => d.edition.identifier === URDU)?.text;
     if (!arabicRaw || !urduRaw) throw new Error(`verse ${ref} not found`);
-    // Kanzul Iman ends mid-flow verses with "،" or "-"; a standalone quote reads better without it.
-    const arabic = clean(arabicRaw).replace(/^بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ\s*/, "");
-    const urdu = clean(urduRaw).replace(/[\s،,\-–]+$/, "");
+    // The translation ends mid-flow verses with "،" or "-"; a standalone quote reads better without it.
+    // The source prefixes ayah 1 of every surah but Al-Fatiha with the Bismillah (4 words). Its diacritics
+    // aren't in a fixed order (shadda/fatha), so match the first word and drop four rather than the exact text.
+    let arabic = clean(arabicRaw);
+    if (ref.endsWith(":1") && ref !== "1:1" && arabic.startsWith("بِسْمِ")) arabic = arabic.split(" ").slice(4).join(" ");
+    const urdu = cleanVerseUrdu(urduRaw);
     if (arabic.length > MAX_VERSE_ARABIC || urdu.length > MAX_VERSE_URDU) {
       console.warn(`skip verse ${ref}: too long (ar ${arabic.length}, ur ${urdu.length})`);
       return;
     }
-    out.push({ arabic, urdu, ref: `Qur'an ${ref}` });
+    out.push({ arabic, urdu, ref: `Qur'an ${ref}`, ...(zohr ? { zohr: true as const } : {}) });
   });
   return out;
 }
@@ -140,40 +159,65 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
   return results;
 }
 
+/** al-Albani's grade is sahih or hasan (not da'if, mawdu', munkar, shadh). */
+function gradedSound(grades: Array<{ name: string; grade: string }> | undefined): boolean {
+  const albani = grades?.find((g) => /albani/i.test(g.name))?.grade ?? "";
+  return /sahih|hasan/i.test(albani) && !/da.?if|mawdu|munkar|shadh|weak/i.test(albani);
+}
+
 async function buildHadith(): Promise<Entry[]> {
-  const out: Entry[] = [];
-  const add = (label: string, num: number, text: string | undefined): void => {
-    const saying = text ? extractSaying(text) : null;
-    if (!saying) return void console.warn(`skip ${label} ${num}: no quoted saying found`);
-    if (saying.length > MAX_HADITH_URDU) return void console.warn(`skip ${label} ${num}: too long (${saying.length})`);
-    out.push({ urdu: saying, ref: `${label} ${num}` });
-  };
+  // "book:cited" or "muslim:cited@file" (Muslim's per-file numbers are a running sequence).
+  const jobs = [...HADITH_ZOHR.map((r) => [r, true] as const), ...HADITH_GENERAL.map((r) => [r, false] as const)].map(
+    ([ref, zohr]) => {
+      const m = /^(\w+):(\d+)(?:@(\d+))?$/.exec(ref);
+      if (!m || !(m[1]! in BOOKS)) throw new Error(`bad hadith ref "${ref}"`);
+      const book = m[1] as Book;
+      if (book === "muslim" && !m[3]) throw new Error(`Muslim ref "${ref}" needs @file`);
+      const file = Number(m[3] ?? m[2]);
+      return { book, cited: Number(m[2]), zohr, url: `${HADITH}/urd-${book}/${file}.json` };
+    },
+  );
 
   // One small file per hadith (the whole-book files are several MB — too slow on a weak link).
-  type One = { hadiths: Array<{ text: string }> };
-  const jobs: Array<[label: string, cited: number, url: string]> = [
-    ...BUKHARI.map((n): [string, number, string] => ["Sahih al-Bukhari", n, `${HADITH}/urd-bukhari/${n}.json`]),
-    ...Object.entries(MUSLIM).map(([cited, file]): [string, number, string] => [
-      "Sahih Muslim",
-      Number(cited),
-      `${HADITH}/urd-muslim/${file}.json`,
-    ]),
-  ];
-  const fetched = await mapLimit(jobs, 6, ([, , url]) =>
+  type One = { hadiths: Array<{ text: string; grades?: Array<{ name: string; grade: string }> }> };
+  const fetched = await mapLimit(jobs, 6, ({ url }) =>
     getJson<One>(url, 1).catch(() => getJson<One>(url.replace(HADITH, HADITH_GITHUB))),
   );
-  jobs.forEach(([label, cited], i) => add(label, cited, fetched[i]!.hadiths[0]?.text));
+
+  const out: Entry[] = [];
+  jobs.forEach(({ book, cited, zohr }, i) => {
+    const label = `${BOOKS[book]} ${cited}`;
+    const h = fetched[i]!.hadiths[0];
+    if (GRADED.has(book) && !gradedSound(h?.grades)) return void console.warn(`skip ${label}: not graded sahih/hasan`);
+    const saying = h?.text ? extractSaying(h.text) : null;
+    if (!saying) return void console.warn(`skip ${label}: no quoted saying found`);
+    if (saying.length > MAX_HADITH_URDU) return void console.warn(`skip ${label}: too long (${saying.length})`);
+    out.push({ urdu: saying, ref: label, ...(zohr ? { zohr: true as const } : {}) });
+  });
   return out;
 }
 
-const verses = await buildVerses();
-const hadith = await buildHadith();
+/** Drop repeats of the same words (the same saying is often in several books): first listing wins. */
+function dedupe(entries: Entry[]): Entry[] {
+  const seen = new Set<string>();
+  return entries.filter((e) => {
+    const key = e.urdu.replace(/[^\u0600-\u06ff]/g, "");
+    if (seen.has(key)) return void console.warn(`skip ${e.ref}: same text as an earlier entry`), false;
+    seen.add(key);
+    return true;
+  });
+}
+
+const verses = dedupe(await buildVerses());
+const hadith = dedupe(await buildHadith());
 
 const file = `/**
  * GENERATED by scripts/build-extras.ts — do not hand-edit (re-run \`npm run build:extras\`).
  * Daily-life guidance quoted under reminders (Canvas \`Extra:\`).
- * Verses: Arabic (Uthmani) + Urdu (Kanzul Iman — Ahmed Raza Khan) via api.alquran.cloud.
+ * Verses: Arabic (Uthmani) + Urdu (Ahmed Ali) via api.alquran.cloud.
  * Hadith: Urdu via fawazahmed0/hadith-api (the Prophet's ﷺ words, chain of narrators omitted).
+ * Entries marked \`zohr\` (namaz / iman) are the only ones quoted under the Zohr reminder.
+ * References: scripts/extras-refs.ts.
  */
 import type { Extra } from "./types";
 
@@ -182,4 +226,7 @@ export const EXTRA_VERSES: Extra[] = ${JSON.stringify(verses, null, 2)};
 export const EXTRA_HADITH: Extra[] = ${JSON.stringify(hadith, null, 2)};
 `;
 await fs.writeFile("src/core/extras-data.ts", file);
-console.log(`wrote src/core/extras-data.ts: ${verses.length} verses, ${hadith.length} hadith`);
+const zohr = [...verses, ...hadith].filter((e) => e.zohr).length;
+console.log(
+  `wrote src/core/extras-data.ts: ${verses.length} verses, ${hadith.length} hadith (${zohr} for Zohr, ${verses.length + hadith.length - zohr} general)`,
+);
